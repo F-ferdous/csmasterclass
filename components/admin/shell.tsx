@@ -26,7 +26,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
     }
   }, [configured, loading, user, router, pathname]);
 
-  const newOrders = useNewOrderCount(isAdmin);
+  const newOrders = useCount(isAdmin, "orders", "status", "new");
+  const newMock = useCount(isAdmin, "mockRegistrations", "status", "pending");
   useAppSetup(); // service worker + the browser's install prompt for the admin app
 
   if (!configured) return <Centered><p className="text-ink-soft">Firebase is not configured for this site.</p></Centered>;
@@ -39,7 +40,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       subtitle="Admin dashboard"
       name={profile?.name || user.displayName || "Admin"}
       email={user.email ?? ""}
-      badges={{ "/admin/orders": newOrders }}
+      badges={{ "/admin/orders": newOrders, "/admin/mock-registrations": newMock }}
       actions={
         <>
           <AdminNotifyButton />
@@ -55,17 +56,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** Orders still marked "new" — shown as a badge on Orders in the sidebar. */
-function useNewOrderCount(enabled: boolean) {
+/** Sidebar badges: orders still marked "new", mock registrations still pending. */
+function useCount(enabled: boolean, path: string, field: string, value: string) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     return onSnapshot(
-      query(collection(db(), "orders"), where("status", "==", "new")),
+      query(collection(db(), path), where(field, "==", value)),
       (snap) => setCount(snap.size),
       () => setCount(0),
     );
-  }, [enabled]);
+  }, [enabled, path, field, value]);
   return enabled ? count : 0;
 }
 

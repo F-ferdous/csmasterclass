@@ -129,6 +129,10 @@ must **never appear on the Home page**.
 | `freeResources` | free material for /free-resources: title, description, kind, url **or** file + **fileUrl** (download link, Storage `free-resources/{id}/…`; empty for HTML — served by `/api/free-files/{id}`), **classes** `["9","10"…]`, visible — helpers `lib/free-resources.ts` | public read of visible docs only (query must filter `visible == true`); admin write |
 | `books` | book catalogue (falls back to `lib/seed-books.ts` when empty); **forClasses** `{"9": "must"\|"optional"}` (missing → built-in plan by slug); **level** `o-level`\|`a-level` | public read, admin write |
 | `orders/{id}` | ref (`CS-YYMMDD-XXXX`), uid (linked student or ""), name, phone, email, address, note, `items[{slug ("bundle" for the bundle), title, kind, price, qty}]`, subtotal, deliveryFee, discount, status (new/confirmed/sent/delivered/cancelled), source (website/whatsapp/phone/in-person), paymentStatus, paymentMethod, paymentRef, paidOn, **paymentId** (matching `payments` doc, type book, `orderId`), adminNote — helpers in `lib/orders.ts` | admin only (every order is placed through the server; `validWebOrder` rule removed 2026-11-19) |
+| `mockRegistrations/{id}` | mock exam sign-ups from /mock-registration: name, phone, phoneKey, parentName, parentPhone, parentPhoneKey, classLevel, session, **option** (per-mock/revision/monthly), status pending/approved/rejected, note, welcomedAt — `lib/mock.ts` | admin only (written by the server, `app/mock-actions.ts`) |
+| `mockStudents/{id}` | id = registration id. Same fields + status active/disabled, sessionVersion. **Not** in `students` — never shows in batch lists, fees or attendance | admin only; students go through the server |
+| `mockExams/{id}` | number (1–14), title, paper, classLevel, session, date, start, end, venue, maxMarks, notes, `marks{mockStudentId: number\|"absent"}`, published | admin only |
+| `mockAnnouncements/{id}` | title, body, classLevels (empty = all), session ("" = all), pinned, published | admin only |
 | `messages`, `subscribers` | contact form, newsletter | public create, admin read |
 
 ## Status — completed
@@ -216,6 +220,23 @@ scores are written into its marks (server `recordScore` / admin `writeTestMarks`
 students who didn't submit, mark never-started absent), Publish/Unpublish, Duplicate, Delete (also deletes the linked test + results). Student nav badge = open quizzes not handed in.
 Tested 2026-11-19 on the emulator copy, 3 fresh rounds × 55 checks (`part1-3` scripts): filters, settings → public pages, book tick, overdue sums, quiz build/publish,
 4 students (submit, wrong, autosave-only, other batch), key not leaked, marking, re-mark, close out, review, time-limit auto-submit, late answers ignored, order-page payment box.
+
+**Mock exam registration (2026-12-09):** public `/mock-registration` (`app/(auth)/mock-registration`, `components/auth/mock-registration.tsx`) with
+Register / Sign in tabs. Register: student name, mobile, parent's name, parent's mobile (must differ), class 9–12, exam session (`mockSessions` in
+`lib/mock.ts` — add new series there) → Submit opens a pop-up "Total 14 mock exams": Option 1 = 1,000 BDT/mock (feedback), Option 2 = 1,500 BDT/mock
+(feedback + revision), Option 3 = monthly fee like regular students (shows the Settings fee for the class) → Submit registration → "admin will confirm"
+message. Text/prices in `mockOptionInfo`. Server: `registerMockStudent` (duplicate number blocked, admin push alert). **Sign-in: student's mobile
+number + parent's mobile number as password** (`signInMockStudent`; same 5-tries lock; cookie id `mock:<id>` so `currentStudent()` ignores it —
+`currentMockStudent()` in `lib/server/mock-students.ts`). /login links to it.
+Admin → **Mock exams** group: **Mock registrations** (pending badge in the sidebar; Approve / Review (edit, reject with note) → `decideMockRegistration`
+creates `mockStudents`; Approved tab: WhatsApp sign-in details (`mockWelcomeMessage`) to student/parent, Edit, disable — changing numbers or disabling
+signs them out), **Mock dates & marks** (per class + session; "Create Mock 1–14", edit date/time/venue/paper/total, Marks drawer with Absent, Publish
+results), **Mock notices** (class/session targeted, pin, draft/publish). Mock student dashboard `/mock-dashboard` (`components/mock/`): Overview (next
+mock countdown, stats, coming up, notices), Mock dates, My marks (own mark, %, class average, highest — published mocks only), Notices.
+Tested 2026-12-09 on the emulator copy, 3 rounds × 34–36 checks (puppeteer): validation, pop-up options + monthly fee, duplicate, pending/rejected/
+wrong-number sign-in, approve, 14 mocks, mark validation + publish, unpublished marks hidden, class-targeted notices, mock student can't open
+/dashboard, disable signs out, 375 px fits. **Firestore rules for the 4 collections are in `firestore.rules` (dry-run OK) — deploy before using the
+admin pages live.** Not built: payments for mock students (record them by hand), push to mock students.
 
 **Installable app + push (PWA):** `app/manifest.ts` (start_url /dashboard, icons in `public/icons/` made from `app/icon.svg`
 with sharp), `public/sw.js` (push + notificationclick only, no caching; no-cache headers in next.config), registered by
@@ -308,6 +329,26 @@ and Boolean logic (Class 9), arrays and scenario questions (Class 10, with an in
   switching animation on one router network (cut link / busy link), hop-number demo). Past-paper practice adapted (wording shortened)
   from 9618/31 May/June 2024 Q1–4 and 9618/32 May/June 2023 Q1, 2, 6(a), 7 — self-checking where numeric. Book error found: it says
   5.88 is stored as 5.75 with an 8-bit mantissa; truncation actually gives 5.875 (page uses 5.875). 32 pages in total.
+  Added 2026-11-19 (A2 19.2 + 20.2.2, Python): `recursion-exceptions-a2.html` (`recursion-python.html`): base/general case, winding/
+  unwinding, call stack simulator (5 functions incl. the book's factorial + compound interest, frames with return address, Table
+  19.27-style trace table), Fibonacci call tree with memoisation, Towers of Hanoi, iterative vs recursive (5 code pairs + table +
+  sort game), trace-table practice, exceptions (causes, try/except/else/finally animated flow, built-in exceptions + family tree,
+  raise, custom exceptions, robust patterns), Python playground, 7 self-checking coding tasks, 14 exam questions, 12-question quiz.
+  **Runs real Python** via Pyodide 0.29.3 from cdn.jsdelivr.net (cdnjs lacks the stdlib files) in a blob Web Worker (8–20 s
+  timeout → worker restarted; `input()` fed from an inputs box; tests via `_feed/_recursive/_raises/_uses` helpers). Needs internet
+  (~10 MB first load); all diagrams work without it. Tested in headless Chrome inside an iframe with the viewer's
+  `sandbox allow-scripts` CSP: every playground example, all model answers pass, starters/wrong answers fail, infinite loop times out
+  and Python restarts, 375 px fits, dark mode. Not yet uploaded. 33 pages in total.
+  Added 2026-12-06 (Class 9 **chapter notes**, owner asked for “chapter wise notes … html only” from the 2210 syllabus + handbook; notes-style:
+  syllabus table, definitions, comparison tables, exam-focus model answers, summary, practice Qs with mark schemes, 10-question quiz, plus a few
+  widgets): `text-sound-images-compression-olevel.html` (`media-notes.html`: 1.2 + 1.3 — live ASCII/Unicode encoder, sound sampling sliders,
+  canvas image resolution/colour-depth demo with pixel codes, units ladder, file-size calculator with working, random file-size practice
+  that spots ÷1000 / forgot ÷8, RLE picture + text encoder, lossy/lossless sort), `data-storage-notes-olevel.html` (`storage-notes.html`:
+  1.3.1 units + unit converter, 3.3 RAM/ROM, magnetic/optical/solid-state diagrams, HDD vs SSD, virtual memory step diagram, cloud) and
+  `data-transmission-notes-olevel.html` (`transmission-notes.html`: packets, animated packet switching, serial/parallel/duplex chooser, USB,
+  parity bit setter + flip bits, parity-block “find the flipped bit”, checksum demo, ISBN-13 check digit, ARQ timing diagrams, encryption).
+  The older interactive `data-storage-olevel.html` / `data-transmission-olevel.html` stay. Tested in headless Chrome (no errors, 375 fits,
+  dark mode, every button clicked, calculators/parity block/practice checked). Not yet uploaded. 36 pages in total.
 - **HTML study materials (2026-10-26):** Admin → Resources accepts `.html` (kind `html`, "Interactive"; homework still refuses HTML). Stored like other files at Storage `resources/{id}/…` (storage.rules allows `text/html` on that
   path only — deployed 2026-10-26). Students open it in a full-screen pop-up (`HtmlViewer` in `components/dashboard/resource-card.tsx`,
   iframe `sandbox="allow-scripts"`). `/api/student/files/resource/{id}` serves HTML only to iframes (`Sec-Fetch-Dest`), with a

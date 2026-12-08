@@ -1,5 +1,8 @@
 import {
   BarChart3,
+  BellRing,
+  CalendarCheck,
+  ClipboardPen,
   BookMarked,
   BookOpen,
   CalendarClock,
@@ -41,6 +44,14 @@ export const adminNav: NavGroup[] = [
       { label: "Homework", href: "/admin/homework", icon: BookMarked, description: "Set homework for batches, see submissions, mark and give feedback." },
       { label: "Revision", href: "/admin/revision", icon: FileStack, description: "Syllabus confidence and past paper practice for each batch." },
       { label: "Parent reports", href: "/admin/parent-reports", icon: FileText, description: "Monthly attendance, marks and fee summary for each parent, sent on WhatsApp." },
+    ],
+  },
+  {
+    group: "Mock exams",
+    items: [
+      { label: "Mock registrations", href: "/admin/mock-registrations", icon: ClipboardPen, description: "Students who registered for the mock exams — approve to create their mock account." },
+      { label: "Mock dates & marks", href: "/admin/mock-exams", icon: CalendarCheck, description: "Mock exam dates for each class and session, marks and results." },
+      { label: "Mock notices", href: "/admin/mock-notices", icon: BellRing, description: "Announcements for mock exam students, by class." },
     ],
   },
   {

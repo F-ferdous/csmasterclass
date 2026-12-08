@@ -10,6 +10,8 @@ import { cookies } from "next/headers";
 export const SESSION_COOKIE = "__session";
 /** Readable flag so the browser knows there may be a session worth asking about. Holds no secret. */
 export const FLAG_COOKIE = "cs_student";
+/** Mock exam students (mockStudents/{id}) carry this prefix in the cookie's id, so they never count as batch students. */
+export const MOCK_PREFIX = "mock:";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 function secret() {

@@ -48,6 +48,12 @@ export function LoginForm() {
           Register for a batch
         </Link>
       </p>
+      <p className="mt-1 text-sm text-ink-soft">
+        Mock exam student?{" "}
+        <Link href="/mock-registration?tab=signin" className="font-medium text-ink underline underline-offset-4 hover:text-ember">
+          Sign in to your mock dashboard
+        </Link>
+      </p>
 
       <div className="mt-8">
         {!configured ? (

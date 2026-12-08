@@ -127,6 +127,21 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Mock exam students (lib/mock.ts). Registrations and sign-in go through the server (app/mock-actions.ts);
+    // mock students read their own data through the server too. Browsers: admins only.
+    match /mockRegistrations/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /mockStudents/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /mockExams/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /mockAnnouncements/{id} {
+      allow read, write: if isAdmin();
+    }
+
     match /announcements/{id} {
       allow read, write: if isAdmin();
     }
