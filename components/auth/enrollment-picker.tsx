@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Loader2, MapPin } from "lucide-react";
-import { classLabels, classLevels, groupSessions, statusLabels } from "@/lib/coaching";
+import { classLabels, classLevels, FLEXIBLE_BATCH, groupSessions, statusLabels } from "@/lib/coaching";
 import type { Enrollment } from "@/lib/auth";
 import type { Batch, ClassLevel, Location } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -16,10 +16,12 @@ type Props = {
   loading: boolean;
   /** Admins may place a student in a full batch. */
   allowFull?: boolean;
+  /** Offer "Flexible timing" as well as the batches (new registrations). */
+  allowFlexible?: boolean;
 };
 
 /** Required Class → Centre → Batch selection, shared by Join now and the dashboard Profile page. */
-export function EnrollmentPicker({ value, onChange, locations, batches, loading, allowFull = false }: Props) {
+export function EnrollmentPicker({ value, onChange, locations, batches, loading, allowFull = false, allowFlexible = false }: Props) {
   // Picking a different class or centre clears a batch that no longer matches.
   const set = (patch: Partial<Enrollment>) => {
     const next = { ...value, ...patch };
@@ -84,7 +86,7 @@ export function EnrollmentPicker({ value, onChange, locations, batches, loading,
           <p className="flex items-center gap-2 px-1 py-3 text-sm text-ink-soft">
             <Loader2 className="size-4 animate-spin" /> Loading batches…
           </p>
-        ) : options.length === 0 ? (
+        ) : options.length === 0 && !allowFlexible ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-4 text-sm text-ink-soft">
             No batches for Class {value.classLevel} at this centre yet. Try the other centre, or{" "}
             <Link href="/contact" className="font-medium text-ink underline underline-offset-4">
@@ -143,6 +145,34 @@ export function EnrollmentPicker({ value, onChange, locations, batches, loading,
                 );
               })}
             </AnimatePresence>
+            {options.length === 0 && (
+              <p className="px-1 pb-1 text-sm text-ink-soft">No set batches for Class {value.classLevel} at this centre yet — choose flexible timing and we&apos;ll arrange it with you.</p>
+            )}
+            {allowFlexible && (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={value.batchId === FLEXIBLE_BATCH}
+                onClick={() => set({ batchId: FLEXIBLE_BATCH })}
+                className={cn(
+                  "flex items-start gap-3 rounded-2xl border border-dashed p-4 text-left transition-colors",
+                  value.batchId === FLEXIBLE_BATCH ? "border-ink bg-paper-2" : "border-line hover:border-ink",
+                )}
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border",
+                    value.batchId === FLEXIBLE_BATCH ? "border-ink bg-ink text-paper" : "border-line",
+                  )}
+                >
+                  {value.batchId === FLEXIBLE_BATCH && <Check className="size-3" aria-hidden />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">Flexible timing</span>
+                  <span className="mt-1 block text-xs text-ink-soft">None of these times suit you? We&apos;ll contact you to fix a schedule that works.</span>
+                </span>
+              </button>
+            )}
           </div>
         )}
       </Step>

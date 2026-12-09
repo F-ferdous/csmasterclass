@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion } from "motion/react";
-import { CheckCircle2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { CheckCircle2, Loader2, ReceiptText } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { registerStudent } from "@/app/student-actions";
 import type { Enrollment } from "@/lib/auth";
-import { classLevels } from "@/lib/coaching";
+import { classLevels, FLEXIBLE_BATCH } from "@/lib/coaching";
+import { BOOK_FEE, REGISTRATION_FEE } from "@/lib/enrollments";
 import { phoneKey } from "@/lib/phone";
 import { checkForUpdate } from "@/components/layout/update-watcher";
 import type { ClassLevel } from "@/lib/types";
@@ -39,6 +40,8 @@ export function SignupForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ name: string; email: string; phone: string } | null>(null);
+  /** Details waiting for "I Agree" in the fee pop-up. */
+  const [pendingFees, setPendingFees] = useState<{ name: string; email: string; phone: string; parentPhone: string } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
   // Already signed in → this page isn't for you.
@@ -57,13 +60,14 @@ export function SignupForm() {
     if (!enrollment.classLevel) return "Choose your class.";
     if (!enrollment.locationId) return "Choose your centre.";
     if (!enrollment.batchId) return "Choose a batch.";
+    if (enrollment.batchId === FLEXIBLE_BATCH) return "";
     const batch = coaching.batches.find((b) => b.id === enrollment.batchId);
     if (!batch || batch.classLevel !== enrollment.classLevel || batch.locationId !== enrollment.locationId) return "Choose a batch for your class and centre.";
     if (batch.status === "full") return "That batch is full — please choose another.";
     return "";
   }
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const missing = enrollmentError();
     if (missing) return setError(missing);
@@ -73,17 +77,24 @@ export function SignupForm() {
     const email = String(data.get("email") ?? "").trim();
     const phone = String(data.get("phone") ?? "").trim();
     const parentPhone = String(data.get("parentPhone") ?? "");
-    if (phoneKey(phone) && phoneKey(parentPhone) === phoneKey(phone)) return setError("Your parent's or guardian's mobile number must be different from yours.");
-
-    setBusy(true);
+    if (!phoneKey(phone)) return setError("Enter your mobile number, e.g. 01712345678.");
+    if (!phoneKey(parentPhone)) return setError("Enter your parent's or guardian's mobile number, e.g. 01712345678.");
+    if (phoneKey(parentPhone) === phoneKey(phone)) return setError("Your parent's or guardian's mobile number must be different from yours.");
     setError("");
-    const result = await registerStudent({ name, email, phone, parentPhone, ...enrollment }).catch(
-      () => {
-        checkForUpdate();
-        return { ok: false as const, error: "Couldn't send — check your connection and try again. If this page was open for a while, refresh it first." };
-      },
-    );
+    setPendingFees({ name, email, phone, parentPhone });
+  }
+
+  /** "I Agree" in the fee pop-up → send the registration. */
+  async function agreeAndSend() {
+    if (!pendingFees) return;
+    const { name, email, phone, parentPhone } = pendingFees;
+    setBusy(true);
+    const result = await registerStudent({ name, email, phone, parentPhone, ...enrollment, agreedToFees: true }).catch(() => {
+      checkForUpdate();
+      return { ok: false as const, error: "Couldn't send — check your connection and try again. If this page was open for a while, refresh it first." };
+    });
     setBusy(false);
+    setPendingFees(null);
     if (!result.ok) return setError(result.error);
     setDone({ name: name.split(" ")[0], email: email.toLowerCase(), phone });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -95,9 +106,9 @@ export function SignupForm() {
         <span className="grid size-14 place-items-center rounded-2xl bg-forest/15 text-forest">
           <CheckCircle2 className="size-7" aria-hidden />
         </span>
-        <h1 className="mt-6 font-display text-4xl sm:text-5xl">Registration received{done.name ? `, ${done.name}` : ""}!</h1>
+        <h1 className="mt-6 font-display text-4xl sm:text-5xl">Submitted for approval{done.name ? `, ${done.name}` : ""}!</h1>
         <p className="mt-4 leading-relaxed text-ink-soft">
-          Your teacher will review your request and confirm your seat in the batch. Once it&apos;s confirmed, sign in with your email{" "}
+          Your teacher will review your registration and confirm your seat{enrollment.batchId === FLEXIBLE_BATCH ? " — and contact you to fix your class times" : " in the batch"}. Once it&apos;s confirmed, sign in with your email{" "}
           <strong className="font-medium text-ink">{done.email}</strong> and your mobile number{" "}
           <strong className="font-medium text-ink">{done.phone}</strong> as the password.
         </p>
@@ -139,6 +150,7 @@ export function SignupForm() {
                 setError("");
               }}
               {...coaching}
+              allowFlexible
             />
 
             <fieldset className="space-y-5 border-t border-line pt-8">
@@ -166,7 +178,7 @@ export function SignupForm() {
               <div ref={errorRef}>
                 <ErrorNote message={error} />
               </div>
-              <SubmitButton loading={busy}>Send registration</SubmitButton>
+              <SubmitButton loading={false}>Send registration</SubmitButton>
               <p className="text-center text-xs text-ink-soft">
                 Your teacher confirms your seat first — then you sign in with your email and your mobile number as the password.
               </p>
@@ -174,6 +186,74 @@ export function SignupForm() {
           </form>
         )}
       </div>
+      <FeesDialog open={Boolean(pendingFees)} busy={busy} onAgree={agreeAndSend} onClose={() => !busy && setPendingFees(null)} />
     </div>
+  );
+}
+
+/** Shown when the form is sent: the registration and book fees, confirmed with "I Agree". */
+function FeesDialog({ open, busy, onAgree, onClose }: { open: boolean; busy: boolean; onAgree: () => void; onClose: () => void }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div className="fixed inset-0 z-[70] grid place-items-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <button type="button" aria-label="Close" className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={onClose} />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fees-title"
+            data-lenis-prevent
+            className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-paper p-6 shadow-lift sm:p-8"
+            initial={{ y: 24, scale: 0.97 }}
+            animate={{ y: 0, scale: 1 }}
+            exit={{ y: 24, scale: 0.97 }}
+            transition={{ duration: 0.3 }}
+          >
+            <span className="grid size-12 place-items-center rounded-2xl bg-ember/15 text-ember">
+              <ReceiptText className="size-6" aria-hidden />
+            </span>
+            <h2 id="fees-title" className="mt-4 font-display text-2xl sm:text-3xl">
+              Fees at admission
+            </h2>
+            <p className="mt-1.5 text-sm text-ink-soft">Please read and agree before your registration is sent.</p>
+            <dl className="mt-5 divide-y divide-line rounded-2xl border border-line">
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                <dt>Registration Fee</dt>
+                <dd className="font-semibold tabular-nums">{REGISTRATION_FEE.toLocaleString("en-US")} BDT</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                <dt>Book Purchase Fee</dt>
+                <dd className="font-semibold tabular-nums">
+                  {BOOK_FEE.toLocaleString("en-US")} BDT<span className="text-ember">*</span>
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-xs text-ink-soft">
+              <span className="text-ember">*</span> Subject to discussion if needed.
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row">
+              <button type="button" onClick={onClose} disabled={busy} className="flex-1 rounded-full border border-line px-6 py-3.5 text-sm hover:border-ink disabled:opacity-60">
+                Go back
+              </button>
+              <button
+                type="button"
+                onClick={onAgree}
+                disabled={busy}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-forest px-6 py-3.5 text-sm font-semibold text-forest-ink transition-colors hover:bg-ink hover:text-paper disabled:opacity-60"
+              >
+                {busy && <Loader2 className="size-4 animate-spin" />} I Agree
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

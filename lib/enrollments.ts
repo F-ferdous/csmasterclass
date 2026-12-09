@@ -13,6 +13,10 @@ import {
 import { db } from "./firebase";
 import type { ClassLevel } from "./types";
 
+/** Shown in the pop-up when a new student registers for a batch (they press "I Agree"). */
+export const REGISTRATION_FEE = 1000;
+export const BOOK_FEE = 2000;
+
 export type EnrollmentStatus = "pending" | "confirmed" | "waitlisted" | "rejected" | "cancelled";
 export type EnrollmentSource = "signup" | "profile" | "admin" | "sync";
 

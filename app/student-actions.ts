@@ -4,7 +4,9 @@ import { createHash } from "node:crypto";
 import { FieldValue, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { after } from "next/server";
 import { isAdminEmail } from "@/lib/admins";
+import { FLEXIBLE_BATCH } from "@/lib/coaching";
 import { phoneKey } from "@/lib/phone";
+import { BOOK_FEE, REGISTRATION_FEE } from "@/lib/enrollments";
 import { requireAdmin } from "@/lib/server/require-admin";
 import { adminDb, isCredentialError } from "@/lib/server/firebase-admin";
 import { registrationPayload } from "@/lib/server/admin-alerts";
@@ -30,7 +32,10 @@ export type RegistrationInput = {
   parentPhone: string;
   classLevel: ClassLevel | "";
   locationId: string;
+  /** A batch id, or FLEXIBLE_BATCH. */
   batchId: string;
+  /** Ticked "I Agree" on the registration + book fee pop-up. */
+  agreedToFees?: boolean;
 };
 
 export type SignInResult =
@@ -93,11 +98,15 @@ export async function registerStudent(input: RegistrationInput): Promise<ActionR
 
   try {
     const db = adminDb();
-    const batch = await db.doc(`batches/${String(input.batchId)}`).get();
-    if (!batch.exists || batch.get("classLevel") !== input.classLevel || batch.get("locationId") !== input.locationId) {
+    const flexible = input.batchId === FLEXIBLE_BATCH;
+    const centreSnap = await db.doc(`locations/${String(input.locationId)}`).get();
+    if (flexible && !centreSnap.exists) return { ok: false, error: "Choose your centre." };
+    const batch = flexible ? null : await db.doc(`batches/${String(input.batchId)}`).get();
+    if (batch && (!batch.exists || batch.get("classLevel") !== input.classLevel || batch.get("locationId") !== input.locationId)) {
       return { ok: false, error: "Choose a batch for your class and centre." };
     }
-    if (batch.get("status") === "full" || batch.get("status") === "closed") return { ok: false, error: "That batch isn't taking students — please choose another." };
+    if (batch && (batch.get("status") === "full" || batch.get("status") === "closed")) return { ok: false, error: "That batch isn't taking students — please choose another." };
+    if (input.agreedToFees !== true) return { ok: false, error: "Please agree to the registration and book fees." };
 
     // Already a student, an admin, or already waiting?
     const [byPhone, byEmail, adminByEmail, openByPhone, openByEmail] = await Promise.all([
@@ -128,19 +137,19 @@ export async function registerStudent(input: RegistrationInput): Promise<ActionR
       parentPhone,
       classLevel: input.classLevel,
       locationId: input.locationId,
-      batchId: input.batchId,
+      batchId: flexible ? FLEXIBLE_BATCH : input.batchId,
       status: "pending",
       source: "signup",
+      fees: { registration: REGISTRATION_FEE, books: BOOK_FEE, agreedAt: FieldValue.serverTimestamp() },
       note: "",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
     await wb.commit();
     // Tell the admins (after the response, so the student isn't kept waiting).
-    after(async () => {
-      const centre = await db.doc(`locations/${String(input.locationId)}`).get().catch(() => null);
-      await notifyAdmins(registrationPayload({ name, classLevel: input.classLevel, batchName: batch.get("name"), centre: centre?.get("name") }));
-    });
+    after(() =>
+      notifyAdmins(registrationPayload({ name, classLevel: input.classLevel, batchName: batch ? batch.get("name") : "Flexible timing", centre: centreSnap.get("name") })),
+    );
     return { ok: true };
   } catch (err) {
     return fail(err);
@@ -258,6 +267,7 @@ export async function decideRegistration(
 
     // Confirm: one students/{id} record. They sign in with this email and their mobile number.
     if (!["pending", "waitlisted"].includes(reg.status)) return { ok: false, error: "Only pending or waitlisted registrations can be confirmed." };
+    if (batchId === FLEXIBLE_BATCH || !batchId) return { ok: false, error: `${reg.name || reg.phone} asked for flexible timing — open Review and choose their batch first.` };
     if (!email) return { ok: false, error: `${reg.name || reg.phone} has no email — open Review and add one first (it's their username).` };
     if (isAdminEmail(email)) return { ok: false, error: "That email belongs to an admin and can't be used for a student." };
     if (!reg.phoneKey) return { ok: false, error: "This registration has no valid mobile number — the student's password is their mobile number." };

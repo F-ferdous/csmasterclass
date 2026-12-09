@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { WhatsAppButton } from "@/components/layout/whatsapp-button";
+import { MockPopup } from "@/components/sections/mock-popup";
 
 /** Public website chrome: navbar + footer. */
 export default function SiteLayout({ children }: { children: ReactNode }) {
@@ -19,6 +20,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
       </main>
       <Footer />
       <WhatsAppButton />
+      <MockPopup />
       {/* Bundle pop-up (components/sections/bundle-popup.tsx) turned off 2026-11-19 at the owner's request. */}
     </>
   );

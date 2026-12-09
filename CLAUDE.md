@@ -238,6 +238,15 @@ wrong-number sign-in, approve, 14 mocks, mark validation + publish, unpublished 
 /dashboard, disable signs out, 375 px fits. **Firestore rules for the 4 collections are in `firestore.rules` (dry-run OK) — deploy before using the
 admin pages live.** Not built: payments for mock students (record them by hand), push to mock students.
 
+**Site pop-up + batch registration changes (2026-12-09):** `components/sections/mock-popup.tsx` (in `app/(site)/layout.tsx`): "Exam May/June 2027 —
+Mock exam registration is open", button → /mock-registration; opens 2.5 s into a visit, once per browser session (sessionStorage `mock-popup-seen`),
+not on /order or /free-resources. `/signup`: Step 3 has a **Flexible timing** card (`allowFlexible` on `EnrollmentPicker`; batchId = `FLEXIBLE_BATCH`
+"flexible" in `lib/coaching.ts`, also offered when a centre has no batch for the class). Pressing Send registration opens a **fees pop-up**
+(Registration Fee 1,000 BDT, Book Purchase Fee 2,000 BDT*, "* Subject to discussion if needed" — `REGISTRATION_FEE` / `BOOK_FEE` in
+`lib/enrollments.ts`); only **I Agree** sends it (`agreedToFees`, stored as `enrollments.fees{registration, books, agreedAt}`), then "Submitted for
+approval". Admin → Enrollments: flexible rows say "Flexible timing — choose a batch in Review"; Confirm (row, bulk or server) is refused until a real
+batch is picked in Review. Tested on the emulator copy, 3 rounds × 18 checks.
+
 **Installable app + push (PWA):** `app/manifest.ts` (start_url /dashboard, icons in `public/icons/` made from `app/icon.svg`
 with sharp), `public/sw.js` (push + notificationclick only, no caching; no-cache headers in next.config), registered by
 `useAppSetup()` in the student shell. Push = standard web-push with VAPID keys in `.env.local` (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`,

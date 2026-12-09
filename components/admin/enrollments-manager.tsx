@@ -8,7 +8,7 @@ import { EnrollmentPicker } from "@/components/auth/enrollment-picker";
 import { refreshCoaching } from "@/components/admin/refresh";
 import { decideRegistration } from "@/app/student-actions";
 import type { Enrollment } from "@/lib/auth";
-import { classLevels, groupSessions, normalizeBatch, normalizeLocation, sortBatches } from "@/lib/coaching";
+import { classLevels, FLEXIBLE_BATCH, groupSessions, normalizeBatch, normalizeLocation, sortBatches } from "@/lib/coaching";
 import {
   byNewest,
   decideEnrollment,
@@ -116,6 +116,11 @@ export function EnrollmentsManager() {
   /** Confirms with seat checks; offers to mark a batch Full once it fills up. */
   async function confirmRecords(list: EnrollmentRecord[], options?: Placement) {
     const target = (r: EnrollmentRecord) => options?.batchId ?? r.batchId;
+    const flexible = list.filter((r) => target(r) === FLEXIBLE_BATCH);
+    if (flexible.length) {
+      window.alert(`${flexible.map((r) => r.name || r.phone).join(", ")} asked for flexible timing — open Review and choose a batch before confirming.`);
+      return false;
+    }
     const perBatch = new Map<string, number>();
     list.forEach((r) => perBatch.set(target(r), (perBatch.get(target(r)) ?? 0) + 1));
 
@@ -379,7 +384,7 @@ export function EnrollmentsManager() {
                     </div>
                     <div className="min-w-0 text-sm">
                       <p className="font-medium">
-                        Class {r.classLevel || "?"} · {b?.name ?? "Deleted batch"}
+                        Class {r.classLevel || "?"} · {r.batchId === FLEXIBLE_BATCH ? "Flexible timing" : (b?.name ?? "Deleted batch")}
                         <span className="font-normal text-ink-soft"> · {locationName.get(r.locationId) ?? "—"}</span>
                       </p>
                       {b && (
@@ -391,6 +396,9 @@ export function EnrollmentsManager() {
                           <span className="text-xs text-ink-faint">
                             {confirmedIn(b.id)}/{b.seats} seats taken
                           </span>
+                        )}
+                        {r.batchId === FLEXIBLE_BATCH && (r.status === "pending" || r.status === "waitlisted") && (
+                          <span className="rounded-full bg-gold/20 px-2 py-0.5 text-xs font-medium text-gold">Flexible timing — choose a batch in Review</span>
                         )}
                         {r.note && <span className="truncate text-xs italic text-ink-soft">“{r.note}”</span>}
                       </div>
@@ -623,6 +631,7 @@ function ReviewForm({
 
   async function act(kind: "confirmed" | "waitlisted" | "rejected") {
     if (!placement.batchId) return setError("Choose a batch.");
+    if (kind === "confirmed" && placement.batchId === FLEXIBLE_BATCH) return setError("They asked for flexible timing — choose the batch that fits them before confirming.");
     // New students sign in with their email, so it's needed before their seat is confirmed.
     const options: Placement = isRegistration(record) ? { ...placement, note, email: email.trim().toLowerCase() } : { ...placement, note };
     if (kind === "confirmed" && isRegistration(record) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(options.email ?? "")) {
@@ -664,7 +673,7 @@ function ReviewForm({
             Confirm the requested batch, or move the student to another one.
             {isRegistration(record) && " Confirming creates their login — they sign in with their email as the username and their mobile number as the password."}
           </p>
-          <EnrollmentPicker value={placement} onChange={setPlacement} locations={locations} batches={batches} loading={false} allowFull />
+          <EnrollmentPicker value={placement} onChange={setPlacement} locations={locations} batches={batches} loading={false} allowFull allowFlexible={record.batchId === FLEXIBLE_BATCH} />
           {batch && batch.seats > 0 && (
             <p className={cn("mt-3 text-sm", confirmedIn(batch.id) >= batch.seats ? "text-ember" : "text-ink-soft")}>
               {confirmedIn(batch.id)} of {batch.seats} seats confirmed in {batch.name}.

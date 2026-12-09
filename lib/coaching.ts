@@ -1,6 +1,9 @@
 import type { Batch, BatchStatus, Board, ClassLevel, Location, Session, Weekday } from "./types";
 
 export const classLevels: ClassLevel[] = ["9", "10", "11", "12"];
+
+/** batchId for a registration that asked for flexible timing — the admin picks a real batch before confirming. */
+export const FLEXIBLE_BATCH = "flexible";
 export const weekdays: Weekday[] = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"];
 export const boards: Board[] = ["Cambridge", "Edexcel", "Both"];
 
